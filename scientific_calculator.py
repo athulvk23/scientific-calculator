@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 import math
+import re
 import sys
 
 # Safe eval context
@@ -24,23 +25,10 @@ def safe_eval(expr):
     expr = expr.replace('÷', '/')
     expr = expr.replace('×', '*')
     expr = expr.replace('π', 'pi')
+    expr = re.sub(r'√(\d+(?:\.\d+)?)', r'√(\1)', expr)  # √9 -> √(9)
     expr = expr.replace('√', 'sqrt')
-    expr = expr.replace('ln', 'ln')
-    expr = expr.replace('log', 'log')
-    expr = expr.replace('!', 'factorial')
-    # Handle factorial
-    while 'factorial' in expr:
-        idx = expr.index('factorial')
-        # Find the number before factorial
-        num = ''
-        i = idx - 1
-        while i >= 0 and (expr[i].isdigit() or expr[i] == '.'):
-            num = expr[i] + num
-            i -= 1
-        if num:
-            expr = expr[:i+1] + f'factorial({num})' + expr[idx+9:]
-        else:
-            break
+    # 5! -> factorial(5), (2+3)! -> factorial((2+3))
+    expr = re.sub(r'(\d+(?:\.\d+)?|\([^()]*\))!', r'factorial(\1)', expr)
     try:
         return eval(expr, {"__builtins__": {}}, allowed_names)
     except Exception as e:
@@ -115,7 +103,7 @@ class Calculator(tk.Tk):
                 if text == '=':
                     btn = ttk.Button(self, text=text, command=cmd, style='Accent.TButton')
                 else:
-                    btn = ttk.Button(self, text=text, command=lambda t=text: cmd(t))
+                    btn = ttk.Button(self, text=text, command=lambda c=cmd, t=text: c(t))
                 btn.grid(row=r, column=c, sticky="nsew", padx=3, pady=3, ipadx=6, ipady=8)
                 Tooltip(btn, tip)
         # Configure grid
@@ -171,17 +159,21 @@ class Calculator(tk.Tk):
         self.set_theme()
 
     def bind_keys(self):
+        # The display already handles its own typing, so only act on keys pressed elsewhere
+        def outside_display(action):
+            return lambda e: None if e.widget is self.display else action()
+
         for key in '0123456789.+-*/()^':
-            self.bind(key, lambda e, k=key: self.add_char(k))
+            self.bind(key, outside_display(lambda k=key: self.add_char(k)))
         self.bind('<Return>', self.calculate)
-        self.bind('<BackSpace>', self.backspace)
+        self.bind('<BackSpace>', outside_display(self.backspace))
         self.bind('<Delete>', self.clear)
         self.bind('<Escape>', self.clear)
         self.bind('<Control-c>', self.clear)
         self.bind('<Control-C>', self.clear)
         # Scientific keys
         for key, val in [('s', 'sin('), ('c', 'cos('), ('t', 'tan('), ('l', 'log('), ('n', 'ln('), ('!', '!'), ('e', 'e'), ('p', 'π'), ('r', '√(')]:
-            self.bind(key, lambda e, v=val: self.add_char(v))
+            self.bind(key, outside_display(lambda v=val: self.add_char(v)))
 
 if __name__ == "__main__":
     app = Calculator()
